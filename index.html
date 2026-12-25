@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SyncRoom — مشاهدة جماعية</title>
+<style>
+  :root{--bg:#0d0f14;--card:#161a22;--card2:#1e2430;--text:#eef1f6;--muted:#9aa4b5;--accent:#6c5cff;--accent2:#00c2a8;--danger:#ff5c6c;--border:#2a3140}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)}
+  header .logo{font-size:22px;font-weight:800} header .logo span{color:var(--accent2)}
+  header small{color:var(--muted)}
+  main{max-width:1150px;margin:0 auto;padding:18px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px}
+  .entry{max-width:480px;margin:6vh auto}
+  label{display:block;margin:14px 0 6px;color:var(--muted);font-size:14px}
+  input[type=text]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:16px}
+  button{cursor:pointer;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:700;background:var(--card2);color:var(--text)}
+  button.primary{background:var(--accent);color:#fff;width:100%;margin-top:16px}
+  button.teal{background:var(--accent2);color:#04231e}
+  button.danger{background:var(--danger);color:#fff}
+  .or{text-align:center;color:var(--muted);margin:18px 0 4px}
+  .joinrow{display:flex;gap:8px}.joinrow input{flex:1;text-transform:uppercase;letter-spacing:2px;text-align:center}
+  .hidden{display:none!important}
+  .topbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+  .code{font-size:20px;font-weight:800;letter-spacing:3px;background:var(--card2);padding:8px 14px;border-radius:10px}
+  .topbar .spacer{flex:1}
+  .layout{display:grid;grid-template-columns:1fr 280px;gap:14px}
+  @media(max-width:820px){.layout{grid-template-columns:1fr}}
+  #stage{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:16/9}
+  #stage:fullscreen{aspect-ratio:auto;border-radius:0}
+  video{width:100%;height:100%;display:block;background:#000}
+  #emptyMsg{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px;pointer-events:none}
+  .controls{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:flex;flex-direction:column;gap:6px}
+  .controls .row{display:flex;align-items:center;gap:8px}
+  .controls button{padding:8px 12px;background:rgba(255,255,255,.12)}
+  .controls input[type=range]{flex:1;accent-color:var(--accent2)}
+  .controls select{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:8px;padding:8px}
+  .time{font-variant-numeric:tabular-nums;font-size:13px;color:#dfe5ee;white-space:nowrap}
+  .panel h3{margin:0 0 10px;font-size:16px}
+  .person{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
+  .person:last-child{border-bottom:0}
+  .dot{width:10px;height:10px;border-radius:50%;background:#555;flex:none}
+  .dot.on{background:var(--accent2)} .dot.speaking{background:#ffd166;box-shadow:0 0 0 4px rgba(255,209,102,.25)}
+  .person .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .person small{color:var(--muted);display:block}
+  .person button{padding:5px 9px;font-size:12px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+  .toolbar label{margin:0;display:flex;gap:6px;align-items:center;color:var(--text);font-size:14px}
+  #levelWrap{width:110px;height:10px;background:var(--card2);border-radius:6px;overflow:hidden}
+  #level{height:100%;width:0;background:var(--accent2);transition:width .08s}
+  #toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);background:var(--card2);border:1px solid var(--border);padding:11px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;z-index:50}
+  #toast.show{opacity:1}
+  .note{color:var(--muted);font-size:13px;line-height:1.7}
+  #syncBadge{font-size:13px;color:var(--accent2)}
+</style>
+</head>
+<body>
+<header><div class="logo">Sync<span>Room</span></div><small>اتفرجوا مع بعض، في نفس اللحظة 🎬</small></header>
+<main>
+  <section id="entry" class="card entry">
+    <h2 style="margin-top:0">أهلًا بيك 👋</h2>
+    <label for="nick">اسمك المستعار</label>
+    <input id="nick" type="text" maxlength="30" placeholder="مثال: بلال">
+    <button id="createBtn" class="primary">إنشاء غرفة جديدة</button>
+    <div class="or">— أو انضم لغرفة صاحبك —</div>
+    <label for="joinCode">كود الغرفة</label>
+    <div class="joinrow">
+      <input id="joinCode" type="text" maxlength="6" placeholder="ABC123">
+      <button id="joinBtn" class="teal">انضمام</button>
+    </div>
+    <p class="note">الغرفة بتستوعب 3 أشخاص بالكتير. المضيف يختار الفيلم من جهازه ويتبث للباقيين، أو كل واحد يفتح نسخته وتتزامن المشاهدة.</p>
+  </section>
+
+  <section id="room" class="hidden">
+    <div class="topbar">
+      <span>كود الغرفة:</span><span class="code" id="roomCode">------</span>
+      <button id="copyCode">نسخ الكود</button>
+      <button id="copyLink" class="teal">نسخ رابط الدعوة</button>
+      <span id="syncBadge"></span>
+      <span class="spacer"></span>
+      <button id="leaveBtn" class="danger">خروج</button>
+    </div>
+    <div class="layout">
+      <div>
+        <div id="stage">
+          <video id="video" playsinline></video>
+          <div id="emptyMsg">
+            <div style="font-size:42px">🎬</div>
+            <div id="emptyText">المضيف لسه ما اختارش فيلم…</div>
+          </div>
+          <div class="controls">
+            <div class="row">
+              <span class="time" id="timeNow">0:00</span>
+              <input id="seek" type="range" min="0" max="1000" value="0">
+              <span class="time" id="timeDur">0:00</span>
+            </div>
+            <div class="row">
+              <button id="playBtn">▶ تشغيل</button>
+              <button id="backBtn">⏪ 10ث</button>
+              <button id="fwdBtn">10ث ⏩</button>
+              <select id="rate" title="سرعة التشغيل">
+                <option value="0.5">0.5x</option><option value="0.75">0.75x</option>
+                <option value="1" selected>1x</option><option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option><option value="2">2x</option>
+              </select>
+              <button id="resyncBtn">🔄 إعادة مزامنة</button>
+              <span style="flex:1"></span>
+              <button id="micBtn2">🎤 المايك</button>
+              <button id="fsBtn">⛶ ملء الشاشة</button>
+            </div>
+          </div>
+        </div>
+        <div class="toolbar">
+          <input id="fileInput" type="file" accept="video/mp4,video/webm,video/x-matroska,.mkv" class="hidden">
+          <button id="fileBtn" class="primary" style="width:auto;margin:0">📁 اختيار فيلم من جهازي</button>
+          <button id="micBtn">🎤 تفعيل المايك</button>
+          <div id="levelWrap" title="مستوى صوتك"><div id="level"></div></div>
+          <label><input type="checkbox" id="pttMode"> وضع الضغط للكلام</label>
+          <button id="pttBtn" class="hidden">اضغط واتكلم 🎙️</button>
+        </div>
+        <p class="note" id="modeNote"></p>
+      </div>
+      <aside class="card panel">
+        <h3>المشاركون (<span id="count">0</span>/3)</h3>
+        <div id="people"></div>
+        <p class="note">النقطة الخضرا = جاهز للمشاهدة. الصفرا = بيتكلم دلوقتي. زرار «كتم عندي» بيكتم الشخص عندك انت بس.</p>
+      </aside>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const video = $('video');
+let me = null;
+let participants = [];
+let playback = { playing:false, position:0, rate:1, startAt:0, seq:0, by:null };
+let es = null;
+const peers = new Map();
+const locallyMuted = new Set();
+let ownFile = false, remoteMode = false, myReady = false;
+let micStream = null, micOn = false, pttHeld = false, speaking = false, lastMicSent = '';
+let playTimer = null, seeking = false, captureStreamObj = null;
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),3200); }
+const fmt = s => { if(!isFinite(s)||s<0) s=0; s=Math.floor(s); const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0'); };
+const escapeHtml = s => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, body){
+  const r = await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error||'حصلت مشكلة، جرّب تاني');
+  return data;
+}
+function action(type, extra){
+  if(!me) return Promise.resolve();
+  return api('/api/rooms/'+me.code+'/action', Object.assign({pid:me.pid,secret:me.secret,type},extra||{}))
+    .catch(e=>console.warn('action',type,e));
+}
+
+/* الدخول */
+const params = new URLSearchParams(location.search);
+if(params.get('room')) $('joinCode').value = params.get('room').toUpperCase();
+$('nick').value = localStorage.getItem('syncroom-nick')||'';
+
+async function enter(create){
+  const name = $('nick').value.trim()||'ضيف';
+  localStorage.setItem('syncroom-nick',name);
+  try{
+    let data;
+    if(create) data = await api('/api/rooms',{name});
+    else{
+      const code = $('joinCode').value.trim().toUpperCase();
+      if(code.length<4) return toast('اكتب كود الغرفة الأول');
+      data = await api('/api/rooms/'+code+'/join',{name});
+    }
+    me = {code:data.code,pid:data.participantId,secret:data.secret,isHost:data.isHost,name};
+    $('entry').classList.add('hidden'); $('room').classList.remove('hidden');
+    $('roomCode').textContent = me.code;
+    history.replaceState(null,'','?room='+me.code);
+    $('modeNote').textContent = me.isHost
+      ? 'انت المضيف: اختار الفيلم من جهازك وهيتبث لصحابك مباشرة، أو كل واحد فيهم يفتح نسخته وتتزامنوا.'
+      : 'استنى المضيف يختار الفيلم وهيوصلك بث مباشر، أو افتح نسختك من نفس الفيلم من جهازك وتتزامن المشاهدة.';
+    connectEvents();
+    toast(me.isHost ? 'اتعملت الغرفة! ابعت الكود أو الرابط لصحابك' : 'دخلت الغرفة، أهلًا بيك 🎉');
+  }catch(e){ toast(e.message); }
+}
+$('createBtn').onclick = ()=>enter(true);
+$('joinBtn').onclick = ()=>enter(false);
+$('joinCode').addEventListener('keydown',e=>{ if(e.key==='Enter') enter(false); });
+
+async function copyText(text,msg){
+  try{ await navigator.clipboard.writeText(text); toast(msg); }
+  catch(_){ prompt('انسخ من هنا:',text); }
+}
+$('copyCode').onclick = ()=>copyText(me.code,'اتنسخ الكود ✅');
+$('copyLink').onclick = ()=>copyText(location.origin+'/?room='+me.code,'اتنسخ رابط الدعوة ✅ ابعته لصحابك');
+$('leaveBtn').onclick = async ()=>{ await action('leave'); location.href='/'; };
+addEventListener('beforeunload',()=>{
+  if(me) navigator.sendBeacon('/api/rooms/'+me.code+'/action',
+    new Blob([JSON.stringify({pid:me.pid,secret:me.secret,type:'leave'})],{type:'application/json'}));
+});
+
+/* أحداث السيرفر */
+function connectEvents(){
+  es = new EventSource('/api/rooms/'+me.code+'/events?pid='+me.pid+'&secret='+me.secret);
+  es.addEventListener('state',e=>applyState(JSON.parse(e.data)));
+  es.addEventListener('signal',e=>{ const d=JSON.parse(e.data); handleSignal(d.from,d.data); });
+  es.onerror = ()=>{ $('syncBadge').textContent='…بيعيد الاتصال'; };
+}
+function applyState(state){
+  participants = state.participants;
+  const mine = participants.find(p=>p.id===me.pid);
+  if(mine) me.isHost = mine.isHost;
+  $('count').textContent = participants.length;
+  $('syncBadge').textContent = 'متصل ✅';
+  if(state.hostFile && !ownFile && !remoteMode)
+    $('emptyText').textContent = 'المضيف اختار: '+state.hostFile+' — بيوصلك البث…';
+  renderPeople();
+  for(const p of participants) if(p.id!==me.pid) ensurePeer(p.id);
+  for(const pid of [...peers.keys()]) if(!participants.some(p=>p.id===pid)) closePeer(pid);
+  if(state.playback.seq!==playback.seq){
+    playback = state.playback;
+    if(playback.by!==me.pid) applyPlayback(playback);
+    updatePlayBtn();
+  }
+}
+function renderPeople(){
+  $('people').innerHTML = participants.map(p=>{
+    const dot = p.mic==='speaking' ? 'dot speaking' : (p.ready ? 'dot on' : 'dot');
+    const micTxt = p.mic==='speaking' ? 'بيتكلم 🎙️' : p.mic==='open' ? 'المايك مفتوح' : 'المايك مكتوم';
+    const readyTxt = p.ready ? 'جاهز ✅' : 'لسه بيجهز…';
+    const muteBtn = p.id!==me.pid
+      ? '<button data-mute="'+p.id+'">'+(locallyMuted.has(p.id)?'إلغاء الكتم':'كتم عندي')+'</button>' : '';
+    return '<div class="person"><span class="'+dot+'"></span><span class="nm">'
+      + escapeHtml(p.name)+(p.id===me.pid?' (انت)':'')+(p.isHost?' 👑':'')
+      + '<small>'+micTxt+' · '+readyTxt+(p.connected?'':' · منقطع')+'</small></span>'+muteBtn+'</div>';
+  }).join('');
+  document.querySelectorAll('[data-mute]').forEach(b=>b.onclick=()=>{
+    const pid=b.dataset.mute, peer=peers.get(pid);
+    if(locallyMuted.has(pid)){ locallyMuted.delete(pid); if(peer) peer.audioEl.muted=false; }
+    else{ locallyMuted.add(pid); if(peer) peer.audioEl.muted=true; }
+    renderPeople();
+  });
+}
+
+/* WebRTC Mesh */
+function ensurePeer(pid){
+  if(peers.has(pid)) return peers.get(pid);
+  const pc = new RTCPeerConnection({iceServers:[
+    {urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]});
+  const entry = {pc, polite: me.pid>pid, makingOffer:false, ignoreOffer:false,
+                 audioEl:new Audio(), filmSenders:[]};
+  entry.audioEl.autoplay = true;
+  entry.audioEl.muted = locallyMuted.has(pid);
+  peers.set(pid,entry);
+  pc.onicecandidate = e=>{ if(e.candidate) action('signal',{to:pid,data:{kind:'ice',candidate:e.candidate}}); };
+  pc.onnegotiationneeded = async ()=>{
+    try{
+      entry.makingOffer = true;
+      await pc.setLocalDescription();
+      action('signal',{to:pid,data:{kind:'desc',desc:pc.localDescription}});
+    }catch(err){ console.warn(err); } finally{ entry.makingOffer=false; }
+  };
+  pc.ontrack = e=>{
+    const stream = e.streams[0] || new MediaStream([e.track]);
+    if(e.track.kind==='video' && !ownFile){
+      remoteMode = true;
+      video.srcObject = stream;
+      $('emptyMsg').classList.add('hidden');
+      setReady(true,false);
+      applyPlayback(playback);
+    }else if(e.track.kind==='audio'){
+      if(!(remoteMode && stream===video.srcObject)) entry.audioEl.srcObject = stream;
+    }
+  };
+  if(micStream) micStream.getAudioTracks().forEach(t=>pc.addTrack(t,micStream));
+  if(me.isHost && captureStreamObj) addFilmTracks(entry);
+  if(me.pid<pid) pc.createDataChannel('keepalive');
+  return entry;
+}
+function closePeer(pid){
+  const e = peers.get(pid); if(!e) return;
+  try{e.pc.close();}catch(_){} e.audioEl.srcObject=null; peers.delete(pid);
+}
+async function handleSignal(from,data){
+  const entry = ensurePeer(from), pc = entry.pc;
+  try{
+    if(data.kind==='desc'){
+      const collision = data.desc.type==='offer' && (entry.makingOffer || pc.signalingState!=='stable');
+      entry.ignoreOffer = !entry.polite && collision;
+      if(entry.ignoreOffer) return;
+      await pc.setRemoteDescription(data.desc);
+      if(data.desc.type==='offer'){
+        await pc.setLocalDescription();
+        action('signal',{to:from,data:{kind:'desc',desc:pc.localDescription}});
+      }
+    }else if(data.kind==='ice'){
+      try{ await pc.addIceCandidate(data.candidate); }
+      catch(err){ if(!entry.ignoreOffer) console.warn(err); }
+    }
+  }catch(err){ console.warn('signal',err); }
+}
+
+/* الفيلم */
+$('fileBtn').onclick = ()=>$('fileInput').click();
+$('fileInput').onchange = ()=>{
+  const file = $('fileInput').files[0]; if(!file) return;
+  ownFile = true; remoteMode = false;
+  video.srcObject = null;
+  video.src = URL.createObjectURL(file);
+  $('emptyMsg').classList.add('hidden');
+  setReady(false,true,file.name);
+  toast('اتفتح الفيلم: '+file.name);
+  if(me.isHost){
+    video.addEventListener('loadedmetadata',()=>{
+      try{
+        captureStreamObj = (video.captureStream||video.mozCaptureStream).call(video);
+        for(const entry of peers.values()) addFilmTracks(entry);
+        toast('البث جاهز، صحابك هيشوفوا الفيلم من عندك 🎬');
+      }catch(err){ toast('المتصفح ده مش بيدعم بث الفيلم، خلي كل واحد يفتح نسخته'); }
+    },{once:true});
+  }
+};
+function addFilmTracks(entry){
+  if(!captureStreamObj) return;
+  captureStreamObj.getTracks().forEach((track,i)=>{
+    if(entry.filmSenders[i]) entry.filmSenders[i].replaceTrack(track);
+    else entry.filmSenders[i] = entry.pc.addTrack(track,captureStreamObj);
+  });
+}
+function setReady(ready,hasFile,fileName){
+  if(ready===myReady && !fileName) return;
+  myReady = ready;
+  action('ready',{ready,hasFile:!!hasFile||ownFile,fileName});
+}
+video.addEventListener('canplay',()=>setReady(true,ownFile));
+video.addEventListener('waiting',()=>{ if(ownFile) setReady(false,true); });
+video.addEventListener('playing',()=>setReady(true,ownFile));
+video.addEventListener('error',()=>{
+  if(ownFile) toast('المتصفح مش قادر يشغل الملف ده (MKV مش دايمًا مدعوم) — جرّب MP4 أو WebM');
+});
+
+/* المزامنة */
+function expectedPos(pb){
+  pb = pb||playback;
+  if(!pb.playing) return pb.position;
+  return pb.position + Math.max(0,(Date.now()-Math.max(pb.startAt,0))/1000)*pb.rate;
+}
+function currentPos(){ return (remoteMode && !ownFile) ? expectedPos() : (video.currentTime||0); }
+function broadcastPlayback(playing,position,rate,delayMs){
+  const pb = {playing,position,rate:rate||Number($('rate').value),
+              startAt: playing ? Date.now()+(delayMs||0) : 0};
+  playback = Object.assign({},playback,pb,{by:me.pid});
+  applyPlayback(playback);
+  action('playback',pb);
+  updatePlayBtn();
+}
+function applyPlayback(pb){
+  clearTimeout(playTimer);
+  $('rate').value = String(pb.rate);
+  if(remoteMode && !ownFile){
+    video.playbackRate = 1;
+    if(pb.playing){
+      const wait = Math.max(0,pb.startAt-Date.now());
+      playTimer = setTimeout(()=>video.play().catch(()=>toast('دوس تشغيل عشان الصوت والصورة يشتغلوا')),wait);
+    }else video.pause();
+    return;
+  }
+  if(!ownFile) return;
+  video.playbackRate = pb.rate;
+  if(Math.abs(video.currentTime-pb.position)>0.4) video.currentTime = pb.position;
+  if(pb.playing){
+    const wait = Math.max(0,pb.startAt-Date.now());
+    playTimer = setTimeout(()=>{
+      if(Math.abs(expectedPos(pb)-video.currentTime)>0.4) video.currentTime = expectedPos(pb);
+      video.play().catch(()=>toast('دوس تشغيل عشان الفيلم يشتغل عندك'));
+    },wait);
+  }else video.pause();
+}
+function updatePlayBtn(){ $('playBtn').textContent = playback.playing ? '⏸ إيقاف' : '▶ تشغيل'; }
+$('playBtn').onclick = ()=>{
+  if(!ownFile && !remoteMode) return toast('اختار فيلم الأول أو استنى بث المضيف');
+  if(playback.playing) broadcastPlayback(false,currentPos());
+  else{
+    const notReady = participants.filter(p=>p.connected && !p.ready);
+    if(notReady.length) toast('فيه ناس لسه بتجهز ('+notReady.map(p=>p.name).join('، ')+') — هنبدأ بعد ثانية ونص');
+    broadcastPlayback(true,currentPos(),null,1500);
+  }
+};
+$('backBtn').onclick = ()=>broadcastPlayback(playback.playing,Math.max(0,currentPos()-10),null,playback.playing?700:0);
+$('fwdBtn').onclick  = ()=>broadcastPlayback(playback.playing,currentPos()+10,null,playback.playing?700:0);
+$('rate').onchange   = ()=>broadcastPlayback(playback.playing,currentPos(),Number($('rate').value),playback.playing?700:0);
+$('resyncBtn').onclick = ()=>{
+  if(me.isHost || ownFile) broadcastPlayback(playback.playing,currentPos(),null,playback.playing?700:0);
+  else applyPlayback(playback);
+  toast('اتعملت إعادة مزامنة 🔄');
+};
+$('seek').addEventListener('input',()=>{ seeking=true; });
+$('seek').addEventListener('change',()=>{
+  seeking=false;
+  const dur = video.duration;
+  if(!isFinite(dur)) return;
+  broadcastPlayback(playback.playing, $('seek').value/1000*dur, null, playback.playing?700:0);
+});
+setInterval(()=>{
+  const dur = video.duration, pos = currentPos();
+  $('timeNow').textContent = fmt(pos);
+  $('timeDur').textContent = isFinite(dur)?fmt(dur):'--:--';
+  if(!seeking && isFinite(dur) && dur>0) $('seek').value = Math.round(pos/dur*1000);
+  if(ownFile && playback.playing && playback.by!==me.pid){
+    const drift = expectedPos()-video.currentTime;
+    if(Math.abs(drift)>1.2){ video.currentTime = expectedPos(); $('syncBadge').textContent='اتصححت المزامنة 🔄'; }
+    else $('syncBadge').textContent = 'متزامن ✅ (فرق '+Math.abs(drift).toFixed(1)+'ث)';
+  }
+},500);
+
+/* ملء الشاشة */
+$('fsBtn').onclick = ()=>{
+  if(document.fullscreenElement) document.exitFullscreen();
+  else if($('stage').requestFullscreen) $('stage').requestFullscreen();
+};
+
+/* المايك */
+async function enableMic(){
+  if(micStream) return true;
+  try{
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  }catch(_){ toast('المتصفح رفض المايك أو مفيش مايك — اسمح للموقع باستخدام المايك'); return false; }
+  for(const entry of peers.values())
+    micStream.getAudioTracks().forEach(t=>entry.pc.addTrack(t,micStream));
+  startLevelMeter();
+  return true;
+}
+function micAudible(){ return !!(micStream && micOn && (!$('pttMode').checked || pttHeld)); }
+function refreshMic(){
+  if(micStream) micStream.getAudioTracks().forEach(t=>t.enabled=micAudible());
+  $('micBtn').textContent = !micStream ? '🎤 تفعيل المايك' : micOn ? '🔇 كتم المايك' : '🎤 فتح المايك';
+  $('micBtn2').textContent = micOn ? '🎤 المايك مفتوح' : '🔇 المايك مكتوم';
+  const st = !micAudible() ? 'muted' : speaking ? 'speaking' : 'open';
+  if(st!==lastMicSent){ lastMicSent=st; action('mic',{mic:st}); }
+}
+async function toggleMic(){
+  if(!micStream){ if(await enableMic()) micOn=true; }
+  else micOn=!micOn;
+  refreshMic();
+}
+$('micBtn').onclick = toggleMic;
+$('micBtn2').onclick = toggleMic;
+$('pttMode').onchange = ()=>{
+  $('pttBtn').classList.toggle('hidden',!$('pttMode').checked);
+  if($('pttMode').checked && !micStream) enableMic().then(ok=>{ if(ok){micOn=true;refreshMic();} });
+  refreshMic();
+};
+const pttDown = e=>{ e.preventDefault(); pttHeld=true; refreshMic(); };
+const pttUp = ()=>{ pttHeld=false; refreshMic(); };
+$('pttBtn').addEventListener('pointerdown',pttDown);
+addEventListener('pointerup',pttUp);
+addEventListener('keydown',e=>{
+  if(e.code==='Space' && $('pttMode').checked && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){
+    e.preventDefault(); if(!e.repeat) pttDown(e);
+  }
+});
+addEventListener('keyup',e=>{ if(e.code==='Space' && $('pttMode').checked) pttUp(); });
+function startLevelMeter(){
+  const ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(micStream);
+  const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+  src.connect(analyser);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  (function tick(){
+    requestAnimationFrame(tick);
+    analyser.getByteTimeDomainData(data);
+    let sum=0; for(const v of data){ const d=(v-128)/128; sum+=d*d; }
+    const rms = Math.sqrt(sum/data.length);
+    $('level').style.width = Math.min(100,rms*350)+'%';
+    const nowSpeaking = rms>0.04;
+    if(nowSpeaking!==speaking){ speaking=nowSpeaking; refreshMic(); }
+  })();
+}
+</script>
+</body>
+</html>
